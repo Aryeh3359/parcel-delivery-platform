@@ -1,0 +1,16 @@
+# Ignore Angular build files
+parcel-platform/node_modules/
+parcel-platform/dist/
+parcel-platform/.angular/
+
+# Ignore .NET build files
+ParcelBackend/bin/
+ParcelBackend/obj/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# VS Code settings
+.vscode/
+
