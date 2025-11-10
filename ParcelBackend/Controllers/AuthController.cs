@@ -2,6 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using MongoDB.Driver;
 using ParcelBackend.Models;
 using ParcelBackend.Services;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
 namespace ParcelBackend.Controllers
 {
@@ -10,10 +14,12 @@ namespace ParcelBackend.Controllers
     public class AuthController : ControllerBase
     {
         private readonly UserService _userService;
+        private readonly IConfiguration _configuration;
 
-        public AuthController(UserService userService)
+        public AuthController(UserService userService, IConfiguration configuration)
         {
             _userService = userService;
+            _configuration = configuration;
         }
 
         // POST: api/auth/signup
@@ -27,7 +33,10 @@ namespace ParcelBackend.Controllers
             if (existing != null)
                 return BadRequest(new { message = "User already exists" });
 
+            // Hash password before saving
+            user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
             await _userService.CreateUserAsync(user);
+
             return Ok(new { message = "Signup successful!" });
         }
 
@@ -43,7 +52,34 @@ namespace ParcelBackend.Controllers
             if (!valid)
                 return BadRequest(new { message = "Invalid password" });
 
-            return Ok(new { message = $"Welcome back, {user.Name}!", role = user.Role });
+            // ✅ Generate JWT token
+            var jwtSettings = _configuration.GetSection("Jwt");
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings["Key"]));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var claims = new[]
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new Claim("name", user.Name),
+                new Claim("role", user.Role)
+            };
+
+            var token = new JwtSecurityToken(
+                issuer: jwtSettings["Issuer"],
+                audience: jwtSettings["Audience"],
+                claims: claims,
+                expires: DateTime.Now.AddMinutes(Convert.ToDouble(jwtSettings["ExpireMinutes"])),
+                signingCredentials: creds
+            );
+
+            var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
+
+            return Ok(new
+            {
+                message = $"Welcome back, {user.Name}!",
+                token = tokenString,
+                role = user.Role
+            });
         }
     }
 
